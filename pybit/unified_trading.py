@@ -27,6 +27,27 @@ from ._v5_spread import (
 )
 from ._v5_rate_limit import RateLimitHTTP
 
+# Async imports
+from ._async_v5_misc import AsyncMiscHTTP
+from ._async_v5_market import AsyncMarketHTTP
+from ._async_v5_trade import AsyncTradeHTTP
+from ._async_v5_account import AsyncAccountHTTP
+from ._async_v5_asset import AsyncAssetHTTP
+from ._async_v5_position import AsyncPositionHTTP
+from ._async_v5_pre_upgrade import AsyncPreUpgradeHTTP
+from ._async_v5_spot_leverage_token import AsyncSpotLeverageHTTP
+from ._async_v5_spot_margin_trade import AsyncSpotMarginTradeHTTP
+from ._async_v5_user import AsyncUserHTTP
+from ._async_v5_broker import AsyncBrokerHTTP
+from ._async_v5_institutional_loan import AsyncInstitutionalLoanHTTP
+from ._async_v5_crypto_loan import AsyncCryptoLoanHTTP
+from ._async_v5_earn import AsyncEarnHTTP
+from ._async_v5_rate_limit import AsyncRateLimitHTTP
+from ._async_v5_spread import AsyncSpreadHTTP
+# Async WebSocket imports
+from ._async_websocket_stream import _V5AsyncWebSocketManager
+from ._async_websocket_trading import _V5AsyncTradeWebSocketManager
+
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +83,42 @@ class HTTP(
 ):
     def __init__(self, **args):
         super().__init__(**args)
+
+
+@dataclass
+class AsyncHTTP(
+    AsyncMiscHTTP,
+    AsyncMarketHTTP,
+    AsyncTradeHTTP,
+    AsyncAccountHTTP,
+    AsyncAssetHTTP,
+    AsyncPositionHTTP,
+    AsyncPreUpgradeHTTP,
+    AsyncSpotLeverageHTTP,
+    AsyncSpotMarginTradeHTTP,
+    AsyncUserHTTP,
+    AsyncBrokerHTTP,
+    AsyncInstitutionalLoanHTTP,
+    AsyncCryptoLoanHTTP,
+    AsyncEarnHTTP,
+    AsyncRateLimitHTTP,
+    AsyncSpreadHTTP,
+):
+    """
+    Async HTTP client for Bybit API.
+    
+    This class combines all async HTTP modules. Use it with async context manager:
+    
+    Example:
+        async with AsyncHTTP(testnet=True, api_key="...", api_secret="...") as session:
+            result = await session.get_orderbook(category="linear", symbol="BTCUSDT")
+    """
+    async def __aenter__(self):
+        await super().__aenter__()
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        await super().__aexit__(exc_type, exc_val, exc_tb)
 
 
 class WebSocket(_V5WebSocketManager):
@@ -445,3 +502,260 @@ class WebsocketSpreadTrading(_V5WebSocketSpreadTrading):
         """
         topic = "tickers.{symbol}"
         self.subscribe(topic, callback, symbol)
+
+
+class AsyncWebSocket(_V5AsyncWebSocketManager):
+    """
+    Async WebSocket client for Bybit API.
+    
+    Example:
+        async with AsyncWebSocket(channel_type="linear", testnet=True) as ws:
+            async def handle_message(msg):
+                print(msg)
+            
+            await ws.orderbook_stream(25, "BTCUSDT", handle_message)
+    """
+    def _validate_public_topic(self):
+        if "/v5/public" not in self.WS_URL:
+            raise TopicMismatchError(
+                "Requested topic does not match channel_type"
+            )
+
+    def _validate_private_topic(self):
+        if not self.WS_URL.endswith("/private"):
+            raise TopicMismatchError(
+                "Requested topic does not match channel_type"
+            )
+
+    def __init__(
+        self,
+        channel_type: str,
+        **kwargs,
+    ):
+        super().__init__(WSS_NAME, **kwargs)
+        if channel_type not in AVAILABLE_CHANNEL_TYPES:
+            raise InvalidChannelTypeError(
+                f"Channel type is not correct. Available: {AVAILABLE_CHANNEL_TYPES}"
+            )
+
+        if channel_type == "private":
+            self.WS_URL = PRIVATE_WSS
+        else:
+            self.WS_URL = PUBLIC_WSS.replace("{CHANNEL_TYPE}", channel_type)
+            # Do not pass keys and attempt authentication on a public connection
+            self.api_key = None
+            self.api_secret = None
+
+        if (
+            self.api_key is None or self.api_secret is None
+        ) and channel_type == "private":
+            raise UnauthorizedExceptionError(
+                "API_KEY or API_SECRET is not set. They both are needed in order to access private topics"
+            )
+
+    async def __aenter__(self):
+        """Async context manager entry."""
+        await self._connect(self.WS_URL)
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Async context manager exit."""
+        await self.aclose()
+
+    # Private topics
+
+    async def position_stream(self, callback):
+        """Subscribe to the position stream to see changes to your position data in real-time.
+
+        Push frequency: real-time
+
+        Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/private/position
+        """
+        self._validate_private_topic()
+        topic = "position"
+        await self.subscribe(topic, callback)
+
+    async def order_stream(self, callback):
+        """Subscribe to the order stream to see changes to your orders in real-time.
+
+        Push frequency: real-time
+
+        Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/private/order
+        """
+        self._validate_private_topic()
+        topic = "order"
+        await self.subscribe(topic, callback)
+
+    async def execution_stream(self, callback):
+        """Subscribe to the execution stream to see your executions in real-time.
+
+        Push frequency: real-time
+
+        Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/private/execution
+        """
+        self._validate_private_topic()
+        topic = "execution"
+        await self.subscribe(topic, callback)
+
+    async def fast_execution_stream(self, callback, categorised_topic=""):
+        """Fast execution stream significantly reduces data latency compared
+        original "execution" stream. However, it pushes limited execution type
+        of trades, and fewer data fields.
+        Use categorised_topic as a filter for a certain `category`. See docs.
+
+        Push frequency: real-time
+
+        Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/private/fast-execution
+        """
+        self._validate_private_topic()
+        topic = "execution.fast"
+        if categorised_topic:
+            topic += "." + categorised_topic
+        await self.subscribe(topic, callback, categorised_topic)
+
+    async def wallet_stream(self, callback):
+        """Subscribe to the wallet stream to see changes to your wallet in real-time.
+
+        Push frequency: real-time
+
+        Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/private/wallet
+        """
+        self._validate_private_topic()
+        topic = "wallet"
+        await self.subscribe(topic, callback)
+
+    async def greek_stream(self, callback):
+        """Subscribe to the greeks stream to see changes to your greeks data in real-time. option only.
+
+        Push frequency: real-time
+
+        Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/private/greek
+        """
+        self._validate_private_topic()
+        topic = "greeks"
+        await self.subscribe(topic, callback)
+
+    # Public topics
+
+    async def orderbook_stream(self, depth: int, symbol: (str, list), callback):
+        """Subscribe to the orderbook stream. Supports different depths.
+
+        Required args:
+            symbol (string/list): Symbol name(s)
+            depth (int): Orderbook depth
+
+        Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/public/orderbook
+        """
+        self._validate_public_topic()
+        topic = f"orderbook.{depth}." + "{symbol}"
+        await self.subscribe(topic, callback, symbol)
+
+    async def trade_stream(self, symbol: (str, list), callback):
+        """
+        Subscribe to the recent trades stream.
+        After subscription, you will be pushed trade messages in real-time.
+
+        Push frequency: real-time
+
+        Required args:
+            symbol (string/list): Symbol name(s)
+
+         Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/public/trade
+        """
+        self._validate_public_topic()
+        topic = f"publicTrade." + "{symbol}"
+        await self.subscribe(topic, callback, symbol)
+
+    async def ticker_stream(self, symbol: (str, list), callback):
+        """Subscribe to the ticker stream.
+
+        Push frequency: 100ms
+
+        Required args:
+            symbol (string/list): Symbol name(s)
+
+         Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/public/ticker
+        """
+        self._validate_public_topic()
+        topic = "tickers.{symbol}"
+        await self.subscribe(topic, callback, symbol)
+
+    async def kline_stream(self, interval: int, symbol: (str, list), callback):
+        """Subscribe to the klines stream.
+
+        Push frequency: 1-60s
+
+        Required args:
+            symbol (string/list): Symbol name(s)
+            interval (int): Kline interval
+
+         Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/public/kline
+        """
+        self._validate_public_topic()
+        topic = f"kline.{interval}." + "{symbol}"
+        await self.subscribe(topic, callback, symbol)
+
+    async def all_liquidation_stream(self, symbol: (str, list), callback):
+        """Subscribe to the liquidation stream, push all liquidations that
+        occur on Bybit.
+
+        Push frequency: 500ms
+
+        Required args:
+            symbol (string/list): Symbol name(s)
+
+         Additional information:
+            https://bybit-exchange.github.io/docs/v5/websocket/public/all-liquidation
+        """
+        self._validate_public_topic()
+        topic = "allLiquidation.{symbol}"
+        await self.subscribe(topic, callback, symbol)
+
+
+class AsyncWebSocketTrading(_V5AsyncTradeWebSocketManager):
+    """
+    Async WebSocket Trading client for Bybit API.
+    
+    Example:
+        async with AsyncWebSocketTrading(api_key="...", api_secret="...") as ws:
+            async def handle_response(msg):
+                print(msg)
+            
+            await ws.place_order(handle_response, category="linear", symbol="BTCUSDT", ...)
+    """
+    def __init__(self, recv_window=0, referral_id="", **kwargs):
+        super().__init__(recv_window, referral_id, **kwargs)
+
+    async def place_order(self, callback, **kwargs):
+        operation = "order.create"
+        await self._send_order_operation(operation, callback, kwargs)
+
+    async def amend_order(self, callback, **kwargs):
+        operation = "order.amend"
+        await self._send_order_operation(operation, callback, kwargs)
+
+    async def cancel_order(self, callback, **kwargs):
+        operation = "order.cancel"
+        await self._send_order_operation(operation, callback, kwargs)
+
+    async def place_batch_order(self, callback, **kwargs):
+        operation = "order.create-batch"
+        await self._send_order_operation(operation, callback, kwargs)
+
+    async def amend_batch_order(self, callback, **kwargs):
+        operation = "order.amend-batch"
+        await self._send_order_operation(operation, callback, kwargs)
+
+    async def cancel_batch_order(self, callback, **kwargs):
+        operation = "order.cancel-batch"
+        await self._send_order_operation(operation, callback, kwargs)

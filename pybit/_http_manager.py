@@ -1,5 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing import Dict
 import time
 import hmac
 import hashlib
@@ -75,7 +76,7 @@ class _V5HTTPManager:
     timeout: int = field(default=10)
     recv_window: bool = field(default=5000)
     force_retry: bool = field(default=False)
-    retry_codes: defaultdict[dict] = field(default_factory=dict)
+    retry_codes: Dict = field(default_factory=dict)
     ignore_codes: set = field(default_factory=set)
     max_retries: bool = field(default=3)
     retry_delay: bool = field(default=3)

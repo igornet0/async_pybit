@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [5.14.0] - 2024-12-XX
+
+### Added
+- **Async API Support**: Full async/await support for HTTP and WebSocket APIs
+  - `AsyncHTTP` class for async HTTP requests with all 16 modules (Market, Trade, Account, Asset, Position, User, Misc, Broker, CryptoLoan, Earn, InstitutionalLoan, PreUpgrade, RateLimit, SpotLeverage, SpotMarginTrade, Spread)
+  - `AsyncWebSocket` class for async WebSocket streaming (public and private topics)
+  - `AsyncWebSocketTrading` class for async WebSocket trading operations
+  - Support for parallel requests using `asyncio.gather()`
+  - Context manager support (`async with`) for proper resource management
+  - All async methods use `httpx` for HTTP and `websockets` for WebSocket connections
+- New dependencies: `httpx>=0.24.0`, `websockets>=11.0`
+- Async examples: `async_http_example_quickstart.py`, `async_websocket_example_quickstart.py`
+- Comprehensive test suite for async functionality
+
+### Changed
+- Improved type hints for Python 3.8+ compatibility
+- Better error handling in async methods
+
+### Fixed
+- Fixed async method declarations (all async methods now properly use `async def`)
+- Fixed type hints compatibility with Python 3.8
+
+### Notes
+- Synchronous API remains fully functional and unchanged (backward compatible)
+- Async API is production-ready for HTTP endpoints
+- WebSocket async functionality requires proper SSL certificate configuration in some environments
+
+
 ## [5.13.0] - 2025-11-05
 
 ### Added

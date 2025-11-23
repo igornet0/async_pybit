@@ -27,7 +27,13 @@ It was designed with the following vision in mind:
 > I was personally never a fan of auto-generated connectors that used a mosh-pit of various modules you didn't want (sorry, `bravado`) and wanted to build my own Python3-dedicated connector with very little external resources. The goal of the connector is to provide traders and developers with an easy-to-use high-performing module that has an active issue and discussion board leading to consistent improvements.
 
 ## Development
-`pybit` is being actively developed, and new Bybit API changes should arrive on `pybit` very quickly. `pybit` uses `requests` and `websocket-client` for its methods, alongside other built-in modules. Anyone is welcome to branch/fork the repository and add their own upgrades. If you think you've made substantial improvements to the module, submit a pull request and we'll gladly take a look.
+`pybit` is being actively developed, and new Bybit API changes should arrive on `pybit` very quickly. 
+
+**Synchronous API:** `pybit` uses `requests` and `websocket-client` for its synchronous methods.
+
+**Asynchronous API:** The async version uses `httpx` and `websockets` for better performance and parallel request handling.
+
+Anyone is welcome to branch/fork the repository and add their own upgrades. If you think you've made substantial improvements to the module, submit a pull request and we'll gladly take a look.
 
 ## Installation
 `pybit` requires Python 3.9.1 or higher. The module can be installed manually or via [PyPI](https://pypi.org/project/pybit/) with `pip`:
@@ -36,6 +42,9 @@ pip install pybit
 ```
 
 ## Usage
+
+### Synchronous API (Original)
+
 You can retrieve a specific market like so:
 ```python
 from pybit.unified_trading import HTTP
@@ -69,8 +78,69 @@ payload["request"] = orders
 # Submit the orders in bulk.
 session.place_batch_order(payload)
 ```
+
+### Asynchronous API (New)
+
+For better performance and parallel requests, use the async API:
+
+```python
+import asyncio
+from pybit.unified_trading import AsyncHTTP
+
+async def main():
+    async with AsyncHTTP(
+        testnet=True,
+        api_key="...",
+        api_secret="...",
+    ) as session:
+        # Single request
+        orderbook = await session.get_orderbook(
+            category="linear",
+            symbol="BTCUSDT"
+        )
+        
+        # Parallel requests
+        results = await asyncio.gather(
+            session.get_orderbook(category="linear", symbol="BTCUSDT"),
+            session.get_tickers(category="linear", symbol="BTCUSDT"),
+            session.get_kline(category="linear", symbol="BTCUSDT", interval="1"),
+        )
+        
+        # Trading operations
+        order = await session.place_order(
+            category="linear",
+            symbol="BTCUSDT",
+            side="Buy",
+            orderType="Market",
+            qty="0.001",
+        )
+
+asyncio.run(main())
+```
+
+### Async WebSocket
+
+```python
+import asyncio
+from pybit.unified_trading import AsyncWebSocket
+
+async def handle_message(msg):
+    print(f"Received: {msg}")
+
+async def main():
+    async with AsyncWebSocket(channel_type="linear", testnet=True) as ws:
+        await ws.orderbook_stream(
+            depth=25,
+            symbol="BTCUSDT",
+            callback=handle_message
+        )
+        await asyncio.sleep(10)  # Keep connection alive
+
+asyncio.run(main())
+```
+
 Check out the example python files or the list of endpoints below for more information on available
-endpoints and methods. Usage examples on the `HTTP` methods can
+endpoints and methods. Usage examples on the `HTTP` and `AsyncHTTP` methods can
 be found in the [examples folder](https://github.com/bybit-exchange/pybit/tree/master/examples).
 
 
